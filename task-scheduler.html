@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>日次タスク管理</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --primary: #4f46e5;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --bg: #f1f5f9;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #e2e8f0;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; padding-bottom: 80px;
+  }
+
+  /* HEADER */
+  .header {
+    background: var(--primary); color: white;
+    padding: 14px 16px 16px;
+    position: sticky; top: 0; z-index: 100;
+    box-shadow: 0 2px 8px rgba(79,70,229,0.3);
+  }
+  .header-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .header h1 { font-size:17px; font-weight:700; }
+  .date-nav { display:flex; align-items:center; gap:10px; background:rgba(255,255,255,0.15); border-radius:10px; padding:5px 12px; }
+  .date-nav button { background:none; border:none; color:white; font-size:20px; cursor:pointer; padding:0; line-height:1; }
+  .date-nav span { font-size:13px; font-weight:600; min-width:88px; text-align:center; cursor:pointer; text-decoration:underline dotted rgba(255,255,255,0.5); }
+  /* Date picker modal */
+  .datepicker-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:300; display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none; transition:opacity 0.2s; padding:20px; }
+  .datepicker-overlay.open { opacity:1; pointer-events:all; }
+  .datepicker { background:white; border-radius:16px; padding:20px; width:100%; max-width:340px; box-shadow:0 8px 32px rgba(0,0,0,0.2); }
+  .dp-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  .dp-header button { background:none; border:none; font-size:20px; cursor:pointer; color:var(--primary); padding:4px 8px; border-radius:6px; }
+  .dp-header button:active { background:var(--bg); }
+  .dp-month-label { font-size:16px; font-weight:700; color:var(--text); }
+  .dp-weekdays { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-bottom:6px; }
+  .dp-weekday { text-align:center; font-size:11px; font-weight:700; color:var(--muted); padding:4px 0; }
+  .dp-days { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .dp-day { aspect-ratio:1; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:600; cursor:pointer; border:2px solid transparent; transition:all 0.15s; color:var(--text); background:var(--bg); }
+  .dp-day:active { transform:scale(0.92); }
+  .dp-day.today { border-color:var(--primary); color:var(--primary); }
+  .dp-day.selected { background:var(--primary); color:white; border-color:var(--primary); }
+  .dp-day.other-month { color:var(--muted); background:transparent; }
+  .dp-day.has-data { position:relative; }
+  .dp-day.has-data::after { content:''; position:absolute; bottom:3px; left:50%; transform:translateX(-50%); width:5px; height:5px; border-radius:50%; background:var(--success); }
+  .dp-day.selected.has-data::after { background:white; }
+  .dp-actions { display:flex; gap:8px; margin-top:16px; }
+  .dp-today-btn { flex:1; padding:10px; border-radius:8px; border:1.5px solid var(--primary); background:white; color:var(--primary); font-size:13px; font-weight:700; cursor:pointer; }
+  .dp-close-btn { flex:1; padding:10px; border-radius:8px; border:none; background:var(--primary); color:white; font-size:13px; font-weight:700; cursor:pointer; }
+  .progress-bar { background:rgba(255,255,255,0.2); border-radius:99px; height:5px; overflow:hidden; }
+  .progress-fill { height:100%; background:white; border-radius:99px; transition:width 0.4s; }
+  .progress-text { font-size:11px; opacity:0.85; margin-top:3px; text-align:right; }
+
+  /* TABS */
+  .tabs { display:flex; background:white; border-bottom:1px solid var(--border); position:sticky; top:98px; z-index:90; }
+  .tab { flex:1; padding:9px 0; text-align:center; font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; transition:all 0.2s; }
+  .tab.active { color:var(--primary); border-bottom-color:var(--primary); }
+
+  .content { padding:10px 10px 0; }
+
+  /* ===== TIMELINE ===== */
+  .tl-hint {
+    text-align:center; font-size:12px; color:var(--muted);
+    background:white; border-radius:8px; padding:7px;
+    margin-bottom:8px; box-shadow:0 1px 3px rgba(0,0,0,0.06);
+  }
+  .tl-wrap { display:flex; background:white; border-radius:14px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.08); }
+  .tl-hours { width:48px; flex-shrink:0; border-right:1px solid var(--border); }
+  .tl-hour-label {
+    height:64px; display:flex; align-items:flex-start; justify-content:flex-end;
+    padding:4px 6px 0 0; font-size:10px; color:var(--muted); font-weight:600;
+    border-bottom:1px solid #f1f5f9;
+  }
+  .tl-col { flex:1; position:relative; }
+  .tl-grid-line { position:absolute; left:0; right:0; height:1px; background:#f1f5f9; pointer-events:none; }
+  .tl-grid-line.half { background:#f8fafc; }
+  .tl-now-line { position:absolute; left:0; right:0; height:2px; background:var(--danger); z-index:10; pointer-events:none; }
+  .tl-now-dot { position:absolute; left:-4px; top:-4px; width:10px; height:10px; border-radius:50%; background:var(--danger); }
+
+  /* Hover overlay on timeline */
+  .tl-tap-zone {
+    position:absolute; left:0; right:0; top:0; bottom:0;
+    cursor:pointer; z-index:3;
+  }
+  .tl-tap-hint {
+    position:absolute; left:4px; right:4px;
+    background:rgba(79,70,229,0.08); border:1.5px dashed var(--primary);
+    border-radius:8px; height:32px; display:none;
+    align-items:center; justify-content:center;
+    font-size:11px; color:var(--primary); font-weight:600;
+    pointer-events:none; z-index:4;
+  }
+  .tl-tap-zone:hover .tl-tap-hint { display:flex; }
+
+  .tl-slot {
+    position:absolute; left:4px; right:4px;
+    border-radius:8px; padding:4px 7px;
+    cursor:pointer; transition:opacity 0.2s, transform 0.1s;
+    min-height:28px; z-index:5; overflow:hidden;
+  }
+  .tl-slot:active { transform:scale(0.97); opacity:0.85; }
+  .tl-slot.done { opacity:0.6; }
+  .tl-slot .sl-name { font-size:11px; font-weight:700; color:white; line-height:1.3; }
+  .tl-slot .sl-time { font-size:10px; color:rgba(255,255,255,0.85); }
+  .tl-slot .sl-done-badge { font-size:10px; color:white; }
+
+  /* Unscheduled */
+  .tl-unscheduled { margin-top:10px; background:white; border-radius:14px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.08); }
+  .tl-us-header { padding:10px 14px 8px; font-size:12px; font-weight:700; color:var(--muted); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:6px; }
+  .badge { background:var(--warning); color:white; border-radius:99px; font-size:11px; font-weight:700; padding:1px 7px; }
+  .us-task { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid #f8fafc; transition:background 0.15s; }
+  .us-task:last-child { border-bottom:none; }
+  .us-task.done { opacity:0.5; }
+  .us-task.done .us-name { text-decoration:line-through; }
+  .check-btn { width:26px; height:26px; border-radius:50%; border:2px solid var(--border); background:white; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:all 0.2s; font-size:13px; }
+  .us-task.done .check-btn { background:var(--success); border-color:var(--success); color:white; }
+  .us-name { flex:1; font-size:13px; font-weight:600; }
+  .set-time-btn { font-size:11px; color:var(--primary); font-weight:600; background:#ede9fe; border:none; border-radius:6px; padding:4px 9px; cursor:pointer; white-space:nowrap; }
+
+  /* LIST */
+  .list-wrap { display:flex; flex-direction:column; gap:7px; }
+  .task-card { background:white; border-radius:12px; padding:12px 14px; display:flex; align-items:center; gap:10px; box-shadow:0 1px 3px rgba(0,0,0,0.07); border-left:4px solid transparent; transition:all 0.2s; cursor:pointer; }
+  .task-card:active { transform:scale(0.98); }
+  .task-card.done { opacity:0.5; }
+  .task-card.done .tc-name { text-decoration:line-through; }
+  .task-card.cat-amazon { border-left-color:#ff9900; }
+  .task-card.cat-qoo10  { border-left-color:#e84b8a; }
+  .task-card.cat-yahoo  { border-left-color:#ff0033; }
+  .task-card.cat-ops    { border-left-color:#3b82f6; }
+  .task-card.cat-biz    { border-left-color:#8b5cf6; }
+  .task-card.cat-admin  { border-left-color:#10b981; }
+  .tc-info { flex:1; min-width:0; }
+  .tc-name { font-size:13px; font-weight:600; margin-bottom:2px; }
+  .tc-meta { font-size:11px; color:var(--muted); }
+  .time-btn { background:#ede9fe; border:none; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; color:var(--primary); cursor:pointer; white-space:nowrap; min-width:56px; text-align:center; }
+  .time-btn.no-time { background:var(--bg); color:var(--muted); font-weight:400; }
+
+  /* SUMMARY */
+  .week-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; margin-bottom:12px; }
+  .week-day { text-align:center; font-size:10px; color:var(--muted); font-weight:600; padding:3px 0; }
+  .week-cell { aspect-ratio:1; border-radius:8px; background:white; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:12px; font-weight:600; cursor:pointer; border:2px solid transparent; transition:all 0.2s; gap:2px; }
+  .week-cell.today { border-color:var(--primary); color:var(--primary); }
+  .week-cell.selected { background:var(--primary); color:white; }
+  .dot { width:5px; height:5px; border-radius:50%; background:var(--success); }
+  .dot.pending { background:var(--warning); }
+  .stats-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:7px; margin-bottom:12px; }
+  .stat-card { background:white; border-radius:12px; padding:12px; text-align:center; box-shadow:0 1px 3px rgba(0,0,0,0.06); }
+  .stat-num { font-size:26px; font-weight:800; color:var(--primary); }
+  .stat-label { font-size:11px; color:var(--muted); margin-top:2px; }
+  .summary-title { font-size:12px; font-weight:700; color:var(--muted); margin-bottom:7px; text-transform:uppercase; letter-spacing:0.05em; }
+
+  /* ===== MODAL ===== */
+  .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:200; display:flex; align-items:flex-end; opacity:0; pointer-events:none; transition:opacity 0.25s; }
+  .modal-overlay.open { opacity:1; pointer-events:all; }
+  .modal { background:white; border-radius:20px 20px 0 0; padding:20px 18px 40px; width:100%; transform:translateY(100%); transition:transform 0.3s ease; max-height:85vh; overflow-y:auto; }
+  .modal-overlay.open .modal { transform:translateY(0); }
+  .modal-handle { width:36px; height:4px; background:var(--border); border-radius:99px; margin:0 auto 16px; }
+  .modal-title { font-size:15px; font-weight:700; margin-bottom:6px; color:var(--primary); }
+  .modal-subtitle { font-size:12px; color:var(--muted); margin-bottom:16px; }
+
+  /* Task picker (for timeline tap) */
+  .task-picker-grid { display:flex; flex-direction:column; gap:6px; margin-bottom:16px; }
+  .task-pick-btn {
+    display:flex; align-items:center; gap:10px;
+    padding:10px 12px; border-radius:10px;
+    border:1.5px solid var(--border); background:white;
+    cursor:pointer; transition:all 0.15s; text-align:left;
+  }
+  .task-pick-btn:active { transform:scale(0.98); }
+  .task-pick-btn.selected { border-color:var(--primary); background:#ede9fe; }
+  .task-pick-btn.already-set { background:#f0fdf4; border-color:var(--success); }
+  .task-pick-btn .tp-emoji { font-size:18px; }
+  .task-pick-btn .tp-info { flex:1; }
+  .task-pick-btn .tp-name { font-size:13px; font-weight:600; }
+  .task-pick-btn .tp-current { font-size:11px; color:var(--muted); }
+  .task-pick-btn .tp-check { font-size:16px; color:var(--primary); }
+
+  /* Time edit modal */
+  .slot-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:14px; max-height:240px; overflow-y:auto; }
+  .slot-btn { padding:9px 4px; border:1.5px solid var(--border); border-radius:8px; background:white; font-size:13px; font-weight:600; color:var(--text); cursor:pointer; text-align:center; transition:all 0.15s; }
+  .slot-btn:active { transform:scale(0.94); }
+  .slot-btn.selected { background:var(--primary); border-color:var(--primary); color:white; }
+  .slot-btn.half { background:#f8fafc; color:var(--muted); border-style:dashed; font-size:11px; }
+  .slot-btn.half.selected { background:var(--primary); color:white; border-style:solid; }
+  .custom-time-row { display:flex; align-items:center; gap:8px; margin-bottom:14px; }
+  .custom-time-row label { font-size:13px; color:var(--muted); white-space:nowrap; }
+  .custom-time-row input[type=time] { flex:1; padding:9px 12px; border:1.5px solid var(--border); border-radius:8px; font-size:16px; font-weight:700; color:var(--text); outline:none; }
+  .custom-time-row input:focus { border-color:var(--primary); }
+  .memo-input { width:100%; padding:9px 12px; border:1.5px solid var(--border); border-radius:8px; font-size:13px; resize:none; outline:none; margin-bottom:14px; font-family:inherit; }
+  .memo-input:focus { border-color:var(--primary); }
+  .modal-actions { display:flex; gap:8px; }
+  .btn { flex:1; padding:12px; border-radius:10px; border:none; font-size:14px; font-weight:700; cursor:pointer; }
+  .btn-primary { background:var(--primary); color:white; }
+  .btn-secondary { background:var(--bg); color:var(--text); }
+  .btn-danger { background:#fee2e2; color:var(--danger); }
+
+  @media (min-width:480px) {
+    .content { max-width:480px; margin:0 auto; }
+    .tabs { max-width:480px; }
+    body { background:#dde4f0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <h1>📋 日次タスク管理</h1>
+    <div class="date-nav">
+      <button onclick="changeDay(-1)">‹</button>
+      <span id="headerDate" style="font-size:13px;font-weight:600;min-width:88px;text-align:center"></span>
+      <button onclick="changeDay(1)">›</button>
+    </div>
+    <input type="date" id="dateInput" style="display:none" onchange="jumpToDate(this.value)">
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  <div class="progress-text" id="progressText">0 / 13 完了</div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('visual')">⏱️ タイムライン</div>
+  <div class="tab" onclick="switchTab('list')">📋 リスト</div>
+  <div class="tab" onclick="switchTab('summary')">📊 まとめ</div>
+  <div class="tab" onclick="switchTab('settings')">⚙️ 設定</div>
+</div>
+
+<div class="content" id="mainContent"></div>
+
+<!-- Modal: timeline tap → task picker -->
+<div class="modal-overlay" id="pickerOverlay" onclick="closePickerBg(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="pickerTitle"></div>
+    <div class="modal-subtitle">この時間に配置するタスクを選んでください</div>
+    <div class="task-picker-grid" id="taskPickerGrid"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closePicker()">キャンセル</button>
+      <button class="btn btn-primary" onclick="confirmPicker()">決定</button>
+    </div>
+  </div>
+</div>
+
+<!-- Date picker modal -->
+<div class="datepicker-overlay" id="datepickerOverlay" onclick="closeDatePickerBg(event)">
+  <div class="datepicker">
+    <div class="dp-header">
+      <button onclick="dpChangeMonth(-1)">‹</button>
+      <span class="dp-month-label" id="dpMonthLabel"></span>
+      <button onclick="dpChangeMonth(1)">›</button>
+    </div>
+    <div class="dp-weekdays">
+      <div class="dp-weekday" style="color:#ef4444">日</div>
+      <div class="dp-weekday">月</div><div class="dp-weekday">火</div>
+      <div class="dp-weekday">水</div><div class="dp-weekday">木</div>
+      <div class="dp-weekday">金</div>
+      <div class="dp-weekday" style="color:#3b82f6">土</div>
+    </div>
+    <div class="dp-days" id="dpDays"></div>
+    <div class="dp-actions">
+      <button class="dp-today-btn" onclick="dpGoToday()">今日</button>
+      <button class="dp-close-btn" onclick="closeDatePicker()">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: task detail / time edit -->
+<div class="modal-overlay" id="editOverlay" onclick="closeEditBg(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="editTaskName"></div>
+    <div class="modal-subtitle">時間を変更または削除できます</div>
+    <div class="slot-grid" id="slotGrid"></div>
+    <div class="custom-time-row">
+      <label>カスタム</label>
+      <input type="time" id="timeInput" min="05:00" max="21:00" step="300" onchange="onCustomTime(this.value)"/>
+    </div>
+    <textarea class="memo-input" id="memoInput" placeholder="メモ（任意）" rows="2"></textarea>
+    <div class="modal-actions">
+      <button class="btn btn-danger" onclick="clearEditTime()">時間を削除</button>
+      <button class="btn btn-secondary" onclick="closeEdit()">戻る</button>
+      <button class="btn btn-primary" onclick="saveEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const TASKS = [
+  { id:1,  name:'Amazon在庫管理',            cat:'amazon', emoji:'📦' },
+  { id:2,  name:'Qoo10在庫管理',             cat:'qoo10',  emoji:'🛍️' },
+  { id:3,  name:'Yahoo!ショッピング在庫管理',  cat:'yahoo',  emoji:'🏪' },
+  { id:4,  name:'Amazon出荷',                cat:'amazon', emoji:'🚚' },
+  { id:5,  name:'外注連絡',                   cat:'ops',    emoji:'📞' },
+  { id:6,  name:'リベシティ',                 cat:'biz',    emoji:'🏘️' },
+  { id:7,  name:'Amazonカタログ',             cat:'amazon', emoji:'📝' },
+  { id:8,  name:'Qoo10カタログ',             cat:'qoo10',  emoji:'📝' },
+  { id:9,  name:'Yahoo!ショッピングカタログ',  cat:'yahoo',  emoji:'📝' },
+  { id:10, name:'きざしさん連絡',              cat:'ops',    emoji:'💬' },
+  { id:11, name:'クロード',                   cat:'biz',    emoji:'🤖' },
+  { id:12, name:'売上管理',                   cat:'admin',  emoji:'💰' },
+  { id:13, name:'広告管理',                   cat:'admin',  emoji:'📣' },
+];
+const CAT_COLORS = { amazon:'#ff9900', qoo10:'#e84b8a', yahoo:'#ff0033', ops:'#3b82f6', biz:'#8b5cf6', admin:'#10b981' };
+const HOUR_SLOTS = [];
+for (let h=5; h<=21; h++) {
+  HOUR_SLOTS.push(`${String(h).padStart(2,'0')}:00`);
+  if (h<21) HOUR_SLOTS.push(`${String(h).padStart(2,'0')}:30`);
+}
+const HOUR_START=5, HOUR_END=21, PX_PER_HOUR=64;
+
+let currentDate = toDateKey(new Date());
+let currentTab = 'visual';
+let data = loadData();
+
+// picker state
+let pickerTime = null;
+let pickerSelectedId = null;
+
+// edit state
+let editTaskId = null;
+let editSelectedSlot = null;
+
+function toDateKey(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function loadData() { try { return JSON.parse(localStorage.getItem('tsk2')||'{}'); } catch { return {}; } }
+function saveData() { localStorage.setItem('tsk2', JSON.stringify(data)); }
+function getDayData(dk) { if(!data[dk]) data[dk]={}; return data[dk]; }
+function getState(dk, id) { const d=getDayData(dk); if(!d[id]) d[id]={done:false,time:null,memo:''}; return d[id]; }
+function formatDate(dk) { const d=new Date(dk+'T00:00:00'); const days=['日','月','火','水','木','金','土']; return `${d.getMonth()+1}/${d.getDate()}(${days[d.getDay()]})`; }
+function changeDay(delta) { const d=new Date(currentDate+'T00:00:00'); d.setDate(d.getDate()+delta); currentDate=toDateKey(d); renderAll(); }
+function switchTab(tab) { currentTab=tab; document.querySelectorAll('.tab').forEach((el,i)=>{ el.classList.toggle('active',['visual','list','summary','settings'][i]===tab); }); renderAll(); }
+
+function renderAll() {
+  document.getElementById('headerDate').textContent = formatDate(currentDate);
+  document.getElementById('dateInput').value = currentDate;
+  const done = TASKS.filter(t=>getState(currentDate,t.id).done).length;
+  const pct = Math.round(done/TASKS.length*100);
+  document.getElementById('progressFill').style.width = pct+'%';
+  document.getElementById('progressText').textContent = `${done} / ${TASKS.length} 完了 (${pct}%)`;
+  if (currentTab==='visual') renderVisual();
+  else if (currentTab==='list') renderList();
+  else if (currentTab==='summary') renderSummary();
+  else renderSettings();
+}
+
+// ===== VISUAL TIMELINE =====
+function timeToY(time) { const [h,m]=time.split(':').map(Number); return ((h-HOUR_START)+m/60)*PX_PER_HOUR; }
+function yToTime(y, colHeight) {
+  const h = y / PX_PER_HOUR + HOUR_START;
+  const totalMin = Math.round(h * 60 / 30) * 30;
+  const rh = Math.floor(totalMin/60), rm = totalMin%60;
+  const clamped_h = Math.max(HOUR_START, Math.min(HOUR_END, rh));
+  return `${String(clamped_h).padStart(2,'0')}:${String(rm).padStart(2,'0')}`;
+}
+
+function renderVisual() {
+  const scheduled = TASKS.filter(t=>getState(currentDate,t.id).time);
+  const unscheduled = TASKS.filter(t=>!getState(currentDate,t.id).time);
+
+  let hoursHtml='';
+  for (let h=HOUR_START; h<=HOUR_END; h++) hoursHtml+=`<div class="tl-hour-label">${h}:00</div>`;
+
+  let linesHtml='';
+  for (let h=0; h<=HOUR_END-HOUR_START; h++) {
+    linesHtml+=`<div class="tl-grid-line" style="top:${h*PX_PER_HOUR}px"></div>`;
+    if(h<HOUR_END-HOUR_START) linesHtml+=`<div class="tl-grid-line half" style="top:${h*PX_PER_HOUR+32}px;opacity:0.5"></div>`;
+  }
+
+  const now=new Date(), nowH=now.getHours()+now.getMinutes()/60;
+  let nowLine='';
+  if (nowH>=HOUR_START && nowH<=HOUR_END && toDateKey(now)===currentDate) {
+    const ny=(nowH-HOUR_START)*PX_PER_HOUR;
+    nowLine=`<div class="tl-now-line" style="top:${ny}px"><div class="tl-now-dot"></div></div>`;
+  }
+
+  // column layout
+  const sorted=[...scheduled].sort((a,b)=>getState(currentDate,a.id).time.localeCompare(getState(currentDate,b.id).time));
+  const cols=[];
+  const assignments=sorted.map(task=>{
+    const st=getState(currentDate,task.id);
+    const y=timeToY(st.time);
+    let col=cols.findIndex(endY=>endY<=y);
+    if(col===-1){col=cols.length;cols.push(0);}
+    const height=56;
+    cols[col]=y+height+4;
+    return {task,y,col,height};
+  });
+  const numCols=Math.max(1,cols.length);
+
+  let slotsHtml=assignments.map(({task,y,col,height})=>{
+    const st=getState(currentDate,task.id);
+    const bg=st.done?'var(--success)':CAT_COLORS[task.cat];
+    const w=`calc((100% - ${(numCols-1)*4}px) / ${numCols})`;
+    const left=`calc((100% - ${(numCols-1)*4}px) / ${numCols} * ${col} + ${col*4}px)`;
+    return `<div class="tl-slot ${st.done?'done':''}"
+      style="top:${y}px;height:${height}px;width:${w};left:${left};background:${bg}"
+      onclick="openEdit(${task.id});event.stopPropagation()">
+      <div class="sl-name">${task.emoji} ${task.name}</div>
+      <div class="sl-time">${st.time}${st.done?' ✓':''}</div>
+    </div>`;
+  }).join('');
+
+  const totalHeight=(HOUR_END-HOUR_START)*PX_PER_HOUR;
+
+  let html = `
+    <div class="tl-hint">📌 時間帯をタップ → タスクを配置 ／ タスクをタップ → 時間変更・完了</div>
+    <div class="tl-wrap">
+      <div class="tl-hours">${hoursHtml}</div>
+      <div class="tl-col" id="tlCol" style="min-height:${totalHeight}px" onclick="handleTimelineTap(event)">
+        ${linesHtml}${nowLine}${slotsHtml}
+      </div>
+    </div>`;
+
+  if (unscheduled.length>0) {
+    html+=`<div class="tl-unscheduled">
+      <div class="tl-us-header">⏰ 時間未設定 <span class="badge">${unscheduled.length}</span><span style="font-size:11px;margin-left:auto;color:#94a3b8">タップして配置</span></div>`;
+    unscheduled.forEach(task=>{
+      const st=getState(currentDate,task.id);
+      html+=`<div class="us-task ${st.done?'done':''}" onclick="openPickerForTask(${task.id})">
+        <div class="check-btn" onclick="toggleDone(${task.id});event.stopPropagation()">${st.done?'✓':''}</div>
+        <span class="us-name">${task.emoji} ${task.name}</span>
+        <button class="set-time-btn" onclick="openPickerForTask(${task.id});event.stopPropagation()">時間を設定</button>
+      </div>`;
+    });
+    html+='</div>';
+  }
+  document.getElementById('mainContent').innerHTML=html;
+}
+
+// タイムライン上のタップ → 時間取得 → タスク選択ピッカー
+function handleTimelineTap(event) {
+  const col = document.getElementById('tlCol');
+  if (!col) return;
+  const rect = col.getBoundingClientRect();
+  const y = event.clientY - rect.top;
+  const time = yToTime(y, rect.height);
+  openPicker(time);
+}
+
+// ===== PICKER MODAL (time → pick task) =====
+function openPicker(time, preselectedTaskId=null) {
+  pickerTime = time;
+  pickerSelectedId = preselectedTaskId;
+  document.getElementById('pickerTitle').textContent = `⏰ ${time} に配置するタスク`;
+  buildPickerGrid();
+  document.getElementById('pickerOverlay').classList.add('open');
+}
+
+function openPickerForTask(taskId) {
+  // open picker pre-selecting this task, default time = current or next round hour
+  const st = getState(currentDate, taskId);
+  const now = new Date();
+  const defaultTime = st.time || `${String(Math.min(21,now.getHours())).padStart(2,'0')}:00`;
+  pickerTime = defaultTime;
+  pickerSelectedId = taskId;
+  document.getElementById('pickerTitle').textContent = `⏰ 時間を選んでください`;
+  buildPickerGrid();
+  // also show time selector at top
+  document.getElementById('pickerOverlay').classList.add('open');
+}
+
+function buildPickerGrid() {
+  const grid = document.getElementById('taskPickerGrid');
+  // Show time selection buttons at top + task list
+  let html = `<div style="margin-bottom:12px">
+    <div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px">⏱️ 時間を選ぶ</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:160px;overflow-y:auto">`;
+  HOUR_SLOTS.forEach(slot=>{
+    const isHalf=slot.endsWith(':30');
+    const isSel=slot===pickerTime;
+    html+=`<button class="slot-btn ${isHalf?'half':''} ${isSel?'selected':''}"
+      onclick="pickerSelectTime('${slot}')">${slot}</button>`;
+  });
+  html+=`</div></div>
+    <div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px">📋 タスクを選ぶ</div>`;
+
+  TASKS.forEach(task=>{
+    const st=getState(currentDate,task.id);
+    const isSel=task.id===pickerSelectedId;
+    const hasTime=!!st.time;
+    html+=`<button class="task-pick-btn ${isSel?'selected':''} ${hasTime&&!isSel?'already-set':''}"
+      onclick="pickerSelectTask(${task.id})">
+      <span class="tp-emoji">${task.emoji}</span>
+      <div class="tp-info">
+        <div class="tp-name">${task.name}</div>
+        <div class="tp-current">${hasTime?`現在: ${st.time}`:'未設定'}</div>
+      </div>
+      ${isSel?'<span class="tp-check">✓</span>':''}
+    </button>`;
+  });
+  grid.innerHTML=html;
+}
+
+function pickerSelectTime(slot) {
+  pickerTime=slot;
+  document.getElementById('pickerTitle').textContent=`⏰ ${slot} に配置するタスク`;
+  buildPickerGrid();
+}
+
+function pickerSelectTask(taskId) {
+  pickerSelectedId = pickerSelectedId===taskId ? null : taskId;
+  buildPickerGrid();
+}
+
+function confirmPicker() {
+  if (!pickerSelectedId || !pickerTime) { closePicker(); return; }
+  const st=getState(currentDate,pickerSelectedId);
+  st.time=pickerTime;
+  saveData();
+  closePicker();
+  renderAll();
+}
+
+function closePicker() { document.getElementById('pickerOverlay').classList.remove('open'); pickerTime=null; pickerSelectedId=null; }
+function closePickerBg(e) { if(e.target===document.getElementById('pickerOverlay')) closePicker(); }
+
+// ===== EDIT MODAL (tap existing slot → change time / done) =====
+function openEdit(taskId) {
+  editTaskId=taskId;
+  const task=TASKS.find(t=>t.id===taskId);
+  const st=getState(currentDate,taskId);
+  editSelectedSlot=st.time||null;
+  document.getElementById('editTaskName').textContent=`${task.emoji} ${task.name}`;
+  document.getElementById('timeInput').value=st.time||'';
+  document.getElementById('memoInput').value=st.memo||'';
+  buildSlotGrid();
+  document.getElementById('editOverlay').classList.add('open');
+}
+
+function buildSlotGrid() {
+  document.getElementById('slotGrid').innerHTML=HOUR_SLOTS.map(slot=>{
+    const isHalf=slot.endsWith(':30'), isSel=slot===editSelectedSlot;
+    return `<button class="slot-btn ${isHalf?'half':''} ${isSel?'selected':''}" onclick="selectEditSlot('${slot}')">${slot}</button>`;
+  }).join('');
+}
+
+function selectEditSlot(slot) { editSelectedSlot=slot; document.getElementById('timeInput').value=slot; buildSlotGrid(); }
+function onCustomTime(val) { editSelectedSlot=val; buildSlotGrid(); }
+function clearEditTime() { editSelectedSlot=null; document.getElementById('timeInput').value=''; buildSlotGrid(); }
+
+function saveEdit() {
+  if (!editTaskId) return;
+  const st=getState(currentDate,editTaskId);
+  st.time=editSelectedSlot||document.getElementById('timeInput').value||null;
+  st.memo=document.getElementById('memoInput').value.trim();
+  saveData(); closeEdit(); renderAll();
+}
+
+function closeEdit() { document.getElementById('editOverlay').classList.remove('open'); editTaskId=null; editSelectedSlot=null; }
+function closeEditBg(e) { if(e.target===document.getElementById('editOverlay')) closeEdit(); }
+
+// ===== LIST VIEW =====
+function renderList() {
+  const sorted=[...TASKS].sort((a,b)=>{
+    const ta=getState(currentDate,a.id).time, tb=getState(currentDate,b.id).time;
+    if(!ta&&!tb) return a.id-b.id; if(!ta) return 1; if(!tb) return -1;
+    return ta.localeCompare(tb);
+  });
+  document.getElementById('mainContent').innerHTML=`<div class="list-wrap">${sorted.map(task=>{
+    const st=getState(currentDate,task.id);
+    return `<div class="task-card cat-${task.cat} ${st.done?'done':''}" onclick="toggleDone(${task.id})">
+      <div class="check-btn" onclick="toggleDone(${task.id});event.stopPropagation()">${st.done?'✓':''}</div>
+      <div class="tc-info">
+        <div class="tc-name">${task.emoji} ${task.name}</div>
+        <div class="tc-meta">${st.time?`<strong>${st.time}</strong>`:'時間未設定'}${st.memo?` · ${st.memo.slice(0,18)}`:''}</div>
+      </div>
+      <button class="time-btn ${st.time?'':'no-time'}" onclick="openEdit(${task.id});event.stopPropagation()">${st.time||'設定'}</button>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+// ===== SUMMARY =====
+function renderSummary() {
+  const today=toDateKey(new Date());
+  const done=TASKS.filter(t=>getState(currentDate,t.id).done);
+  const pending=TASKS.filter(t=>!getState(currentDate,t.id).done);
+  const weekStart=new Date(currentDate+'T00:00:00');
+  weekStart.setDate(weekStart.getDate()-weekStart.getDay());
+  const weekEnd=new Date(weekStart); weekEnd.setDate(weekStart.getDate()+6);
+  const monthLabel=weekStart.getMonth()===weekEnd.getMonth()
+    ? `${weekStart.getMonth()+1}月`
+    : `${weekStart.getMonth()+1}月〜${weekEnd.getMonth()+1}月`;
+  let weekHtml=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+      <button onclick="changeWeek(-1)" style="background:white;border:1px solid var(--border);border-radius:8px;padding:5px 12px;font-size:16px;cursor:pointer;color:var(--primary)">‹</button>
+      <span style="font-size:13px;font-weight:700;color:var(--text)">${weekStart.getFullYear()}年 ${monthLabel}</span>
+      <button onclick="changeWeek(1)" style="background:white;border:1px solid var(--border);border-radius:8px;padding:5px 12px;font-size:16px;cursor:pointer;color:var(--primary)">›</button>
+    </div>
+    <div class="week-grid">`;
+  ['日','月','火','水','木','金','土'].forEach(d=>{ weekHtml+=`<div class="week-day">${d}</div>`; });
+  for(let i=0;i<7;i++){
+    const d=new Date(weekStart); d.setDate(weekStart.getDate()+i);
+    const key=toDateKey(d);
+    const dayDone=TASKS.filter(t=>getState(key,t.id).done).length;
+    const isToday=key===today, isSel=key===currentDate;
+    const dot=dayDone===TASKS.length?'dot':dayDone>0?'dot pending':'';
+    weekHtml+=`<div class="week-cell ${isToday?'today':''} ${isSel?'selected':''}" onclick="currentDate='${key}';renderAll()">${d.getDate()}${dot?`<div class="${dot}"></div>`:''}</div>`;
+  }
+  weekHtml+='</div>';
+  let streak=0,sd=new Date();
+  while(true){const k=toDateKey(sd);if(TASKS.filter(t=>getState(k,t.id).done).length===TASKS.length){streak++;sd.setDate(sd.getDate()-1);}else break;}
+  let html=weekHtml+`<div class="stats-grid">
+    <div class="stat-card"><div class="stat-num">${done.length}</div><div class="stat-label">本日完了</div></div>
+    <div class="stat-card"><div class="stat-num">${pending.length}</div><div class="stat-label">残りタスク</div></div>
+    <div class="stat-card"><div class="stat-num">${streak}</div><div class="stat-label">連続完了日🔥</div></div>
+    <div class="stat-card"><div class="stat-num">${Math.round(done.length/TASKS.length*100)}%</div><div class="stat-label">達成率</div></div>
+  </div>`;
+  if(done.length){
+    html+=`<div class="summary-title">✅ 完了 (${done.length})</div>`;
+    done.forEach(t=>{const st=getState(currentDate,t.id);html+=`<div class="task-card cat-${t.cat} done" style="margin-bottom:6px"><div class="check-btn" style="background:var(--success);border-color:var(--success);color:white">✓</div><div class="tc-info"><div class="tc-name">${t.emoji} ${t.name}</div><div class="tc-meta">${st.time||'—'}</div></div></div>`;});
+  }
+  if(pending.length){
+    html+=`<div class="summary-title" style="margin-top:12px">⏳ 未完了 (${pending.length})</div>`;
+    pending.forEach(t=>{const st=getState(currentDate,t.id);html+=`<div class="task-card cat-${t.cat}" style="margin-bottom:6px"><div class="check-btn"></div><div class="tc-info"><div class="tc-name">${t.emoji} ${t.name}</div><div class="tc-meta">${st.time||'時間未設定'}</div></div></div>`;});
+  }
+  document.getElementById('mainContent').innerHTML=html;
+}
+
+// ===== SETTINGS =====
+function renderSettings() {
+  document.getElementById('mainContent').innerHTML=`<div style="display:flex;flex-direction:column;gap:10px;padding-top:2px">
+    <div style="background:white;border-radius:12px;padding:14px">
+      <div style="font-weight:700;margin-bottom:10px">📋 タスク一覧</div>
+      ${TASKS.map(t=>`<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f5f9"><span style="font-size:16px">${t.emoji}</span><span style="font-size:13px;font-weight:600;flex:1">${t.name}</span><span style="font-size:11px;background:${CAT_COLORS[t.cat]}20;color:${CAT_COLORS[t.cat]};padding:2px 8px;border-radius:99px;font-weight:600">${t.cat}</span></div>`).join('')}
+    </div>
+    <div style="background:white;border-radius:12px;padding:14px">
+      <div style="font-weight:700;margin-bottom:10px">💾 データ管理</div>
+      <div style="display:flex;flex-direction:column;gap:7px">
+        <button class="btn btn-primary" onclick="exportData()">データをエクスポート</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('importInput').click()">データをインポート</button>
+        <input type="file" id="importInput" accept=".json" style="display:none" onchange="importData(event)">
+        <button class="btn btn-danger" onclick="if(confirm('全データをリセットしますか？'))resetData()">全データをリセット</button>
+      </div>
+    </div>
+    <div style="background:white;border-radius:12px;padding:14px">
+      <div style="font-weight:700;margin-bottom:8px">ℹ️ 使い方</div>
+      <ul style="font-size:12px;color:#64748b;line-height:2.2;padding-left:14px">
+        <li>タイムラインの<strong>時間帯をタップ</strong> → タスクを選んで配置</li>
+        <li>未設定リストの「時間を設定」→ 時間選択 → タスク確認</li>
+        <li>配置済みタスクをタップ → 時間変更・削除</li>
+        <li>◁▷で日付移動</li>
+      </ul>
+    </div>
+  </div>`;
+}
+
+function jumpToDate(val) { if(val) { currentDate=val; renderAll(); } }
+function changeWeek(delta) {
+  const d=new Date(currentDate+'T00:00:00');
+  d.setDate(d.getDate()+delta*7);
+  currentDate=toDateKey(d);
+  renderAll();
+}
+function toggleDone(taskId) { const st=getState(currentDate,taskId); st.done=!st.done; saveData(); renderAll(); }
+function exportData() { const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})); a.download=`tasks-${currentDate}.json`; a.click(); }
+function importData(e) { const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=ev=>{try{data=JSON.parse(ev.target.result);saveData();renderAll();alert('インポート完了！');}catch{alert('ファイルエラー');}}; r.readAsText(f); }
+function resetData() { data={}; saveData(); renderAll(); }
+
+// ===== DATE PICKER =====
+let dpYear, dpMonth;
+
+function openDatePicker() {
+  const d = new Date(currentDate + 'T00:00:00');
+  dpYear = d.getFullYear();
+  dpMonth = d.getMonth();
+  renderDatePicker();
+  document.getElementById('datepickerOverlay').classList.add('open');
+}
+
+function closeDatePicker() {
+  document.getElementById('datepickerOverlay').classList.remove('open');
+}
+
+function closeDatePickerBg(e) {
+  if (e.target === document.getElementById('datepickerOverlay')) closeDatePicker();
+}
+
+function dpChangeMonth(delta) {
+  dpMonth += delta;
+  if (dpMonth < 0) { dpMonth = 11; dpYear--; }
+  if (dpMonth > 11) { dpMonth = 0; dpYear++; }
+  renderDatePicker();
+}
+
+function dpGoToday() {
+  const today = toDateKey(new Date());
+  currentDate = today;
+  const d = new Date(today + 'T00:00:00');
+  dpYear = d.getFullYear(); dpMonth = d.getMonth();
+  renderDatePicker();
+  renderAll();
+}
+
+function dpSelectDate(dateKey) {
+  currentDate = dateKey;
+  renderAll();
+  closeDatePicker();
+}
+
+function renderDatePicker() {
+  const today = toDateKey(new Date());
+  document.getElementById('dpMonthLabel').textContent = `${dpYear}年${dpMonth+1}月`;
+
+  const firstDay = new Date(dpYear, dpMonth, 1).getDay();
+  const daysInMonth = new Date(dpYear, dpMonth+1, 0).getDate();
+  const daysInPrev = new Date(dpYear, dpMonth, 0).getDate();
+
+  let html = '';
+  // prev month padding
+  for (let i = firstDay - 1; i >= 0; i--) {
+    html += `<div class="dp-day other-month">${daysInPrev - i}</div>`;
+  }
+  // current month days
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = `${dpYear}-${String(dpMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isToday = key === today;
+    const isSel = key === currentDate;
+    const dayDone = TASKS.filter(t => getState(key, t.id).done).length;
+    const hasData = dayDone > 0;
+    const dow = new Date(dpYear, dpMonth, d).getDay();
+    const color = dow === 0 ? 'color:#ef4444' : dow === 6 ? 'color:#3b82f6' : '';
+    html += `<div class="dp-day ${isToday?'today':''} ${isSel?'selected':''} ${hasData?'has-data':''}"
+      style="${!isSel&&color?color:''}"
+      onclick="dpSelectDate('${key}')">${d}</div>`;
+  }
+  // next month padding
+  const total = firstDay + daysInMonth;
+  const remaining = total % 7 === 0 ? 0 : 7 - (total % 7);
+  for (let i = 1; i <= remaining; i++) {
+    html += `<div class="dp-day other-month">${i}</div>`;
+  }
+  document.getElementById('dpDays').innerHTML = html;
+}
+
+renderAll();
+setInterval(renderAll, 60000);
+</script>
+</body>
+</html>
